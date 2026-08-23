@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم USDT Mining</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #0b0e14; color: #e6edf5; padding: 2rem; }
+        .container { max-width: 1600px; margin: 0 auto; }
+        h1 { font-size: 2.5rem; border-right: 6px solid #f7931a; padding-right: 1rem; margin-bottom: 2rem; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .stat-card { background: #151e2a; padding: 1.2rem; border-radius: 12px; border: 1px solid #2a3a4a; text-align: center; }
+        .stat-card .number { font-size: 2rem; font-weight: 700; color: #f7931a; }
+        .stat-card .label { font-size: 0.85rem; opacity: 0.7; }
+        .filter-bar { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 2rem; }
+        .filter-bar input, .filter-bar select { background: #151e2a; border: 1px solid #2a3a4a; color: #e6edf5; padding: 0.6rem 1rem; border-radius: 8px; flex: 1; min-width: 150px; }
+        table { width: 100%; border-collapse: collapse; background: #151e2a; border-radius: 12px; overflow: hidden; }
+        th { background: #1f2a36; color: #f7931a; padding: 0.8rem; text-align: right; font-weight: 600; }
+        td { padding: 0.8rem; border-bottom: 1px solid #1e2a36; vertical-align: top; }
+        tr:hover { background: #1a2532; }
+        .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.7rem; font-weight: 700; }
+        .badge.vip5 { background: #8b00ff; color: #fff; }
+        .badge.vip3 { background: #ff8c00; color: #000; }
+        .badge.vip2 { background: #00b894; color: #fff; }
+        .badge.vip1 { background: #0984e3; color: #fff; }
+        .badge.none { background: #2d3436; color: #999; }
+        .tx { font-size: 0.75rem; opacity: 0.8; border-bottom: 1px dashed #2a3a4a; padding: 0.2rem 0; }
+        .tx.credit { color: #00b894; }
+        .tx.debit { color: #ff6b6b; }
+        .loading { text-align: center; padding: 3rem; font-size: 1.2rem; opacity: 0.6; }
+        .refresh-btn { background: #f7931a; color: #000; border: none; padding: 0.6rem 1.5rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+        .refresh-btn:hover { background: #ffa94d; }
+        .total-row { background: #1f2a36; font-weight: 700; }
+        .total-row td { border-top: 2px solid #f7931a; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <h1>📊 لوحة تحكم USDT Mining</h1>
+        <button class="refresh-btn" onclick="fetchData()">🔄 تحديث</button>
+    </div>
+
+    <div class="stats" id="stats">
+        <div class="stat-card"><div class="number" id="totalUsers">0</div><div class="label">👥 إجمالي المستخدمين</div></div>
+        <div class="stat-card"><div class="number" id="totalBalance">0</div><div class="label">💰 إجمالي الأرصدة</div></div>
+        <div class="stat-card"><div class="number" id="totalProfit">0</div><div class="label">📈 إجمالي الأرباح</div></div>
+        <div class="stat-card"><div class="number" id="totalDeposits">0</div><div class="label">💳 إجمالي الإيداعات</div></div>
+        <div class="stat-card"><div class="number" id="totalWithdrawals">0</div><div class="label">💸 إجمالي السحوبات</div></div>
+    </div>
+
+    <div class="filter-bar">
+        <input type="text" id="searchInput" placeholder="🔍 بحث باسم أو إيميل..." oninput="filterTable()">
+        <select id="planFilter" onchange="filterTable()">
+            <option value="all">جميع الخطط</option>
+            <option value="VIP 5">VIP 5</option>
+            <option value="VIP 3">VIP 3</option>
+            <option value="VIP 2">VIP 2</option>
+            <option value="VIP 1">VIP 1</option>
+            <option value="none">بدون خطة</option>
+        </select>
+        <select id="sortBy" onchange="sortTable()">
+            <option value="balance">ترتيب حسب الرصيد</option>
+            <option value="name">ترتيب حسب الاسم</option>
+            <option value="plan">ترتيب حسب الخطة</option>
+        </select>
+    </div>
+
+    <div style="overflow-x: auto;">
+        <table id="userTable">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>الاسم</th>
+                    <th>البريد الإلكتروني</th>
+                    <th>الرصيد</th>
+                    <th>الربح</th>
+                    <th>الخطة</th>
+                    <th>المعاملات</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="7" class="loading">⏳ جاري تحميل البيانات...</td></tr>
+            </tbody>
+            <tfoot id="tableFoot"></tfoot>
+        </table>
+    </div>
+</div>
+
+<script>
+    let allUsers = [];
+
+    async function fetchData() {
+        document.getElementById('tableBody').innerHTML = `<tr><td colspan="7" class="loading">⏳ جاري التحميل...</td></tr>`;
+        try {
+            const res = await fetch('/api/users');
+            const data = await res.json();
+            if (data.success) {
+                allUsers = data.users;
+                renderStats(allUsers);
+                renderTable(allUsers);
+            } else {
+                document.getElementById('tableBody').innerHTML = `<tr><td colspan="7">❌ فشل تحميل البيانات</td></tr>`;
+            }
+        } catch (e) {
+            document.getElementById('tableBody').innerHTML = `<tr><td colspan="7">❌ خطأ في الاتصال بالخادم</td></tr>`;
+            console.error(e);
+        }
+    }
+
+    function renderStats(users) {
+        document.getElementById('totalUsers').textContent = users.length;
+        const totalBal = users.reduce((s, u) => s + (u.balance || 0), 0);
+        document.getElementById('totalBalance').textContent = totalBal.toFixed(2) + '$';
+        const totalProf = users.reduce((s, u) => s + (u.profit || 0), 0);
+        document.getElementById('totalProfit').textContent = totalProf.toFixed(2) + '$';
+        
+        let deposits = 0, withdrawals = 0;
+        users.forEach(u => {
+            (u.transactions || []).forEach(tx => {
+                if (tx.type && tx.type.includes('إيداع')) deposits += (tx.amount || 0);
+                if (tx.type && tx.type.includes('سحب')) withdrawals += Math.abs(tx.amount || 0);
+            });
+        });
+        document.getElementById('totalDeposits').textContent = deposits.toFixed(2) + '$';
+        document.getElementById('totalWithdrawals').textContent = withdrawals.toFixed(2) + '$';
+    }
+
+    function renderTable(users) {
+        const tbody = document.getElementById('tableBody');
+        if (!users.length) {
+            tbody.innerHTML = `<tr><td colspan="7">📭 لا يوجد مستخدمون</td></tr>`;
+            return;
+        }
+        let html = '';
+        users.forEach((u, i) => {
+            const planClass = u.plan ? `vip${u.plan.replace('VIP ', '').toLowerCase()}` : 'none';
+            const transactions = (u.transactions || []).slice(-5).map(tx => {
+                const cls = tx.amount > 0 ? 'credit' : 'debit';
+                return `<div class="tx ${cls}">${tx.type} : ${tx.amount > 0 ? '+' : ''}${tx.amount}$</div>`;
+            }).join('');
+            html += `<tr>
+                <td>${i + 1}</td>
+                <td><strong>${u.name || 'غير معروف'}</strong></td>
+                <td>${u.email || ''}</td>
+                <td><strong>${(u.balance || 0).toFixed(2)}$</strong></td>
+                <td>${(u.profit || 0).toFixed(2)}$</td>
+                <td><span class="badge ${planClass}">${u.plan || 'بدون خطة'}</span></td>
+                <td>${transactions || 'لا يوجد'}</td>
+            </tr>`;
+        });
+        // إضافة صف إجمالي
+        const totalBal = users.reduce((s, u) => s + (u.balance || 0), 0);
+        html += `<tr class="total-row">
+            <td colspan="3">📊 الإجمالي</td>
+            <td>${totalBal.toFixed(2)}$</td>
+            <td colspan="3"></td>
+        </tr>`;
+        tbody.innerHTML = html;
+    }
+
+    function filterTable() {
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        const plan = document.getElementById('planFilter').value;
+        let filtered = allUsers.filter(u => {
+            const matchName = (u.name || '').toLowerCase().includes(search);
+            const matchEmail = (u.email || '').toLowerCase().includes(search);
+            const matchPlan = plan === 'all' ? true : (plan === 'none' ? !u.plan : u.plan === plan);
+            return (matchName || matchEmail) && matchPlan;
+        });
+        renderTable(filtered);
+    }
+
+    function sortTable() {
+        const sortBy = document.getElementById('sortBy').value;
+        const sorted = [...allUsers].sort((a, b) => {
+            if (sortBy === 'balance') return (b.balance || 0) - (a.balance || 0);
+            if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+            if (sortBy === 'plan') return (b.plan || '').localeCompare(a.plan || '');
+            return 0;
+        });
+        renderTable(sorted);
+    }
+
+    // تحميل البيانات فوراً
+    fetchData();
+</script>
+</body>
+</html>
